@@ -42,6 +42,7 @@ The MX service closed on December 8, 2026. This repository is a copy of its sour
 
 - Nobody maintains this code.
 - Nobody reads or answers issues, pull requests, bug reports, or security reports.
+- For an essential question about MX, email Jacob Berger, who helped build MX, at [jacobadamberger@gmail.com](mailto:jacobadamberger@gmail.com). They answer as a volunteer, so a reply can take time.
 - The code is a single snapshot. It has no earlier git history.
 
 ## What is in this repository
@@ -76,6 +77,19 @@ The MX service closed on December 8, 2026. This repository is a copy of its sour
 All of MX runs on one computer: the API, the artist web app, the background worker, the media encoder, sign-in, and the iPhone app in the Simulator. You need no outside accounts. No SMS, email, or payment goes out.
 
 The first start takes 5 to 20 minutes. The time depends on your network and your computer. Most of that time is downloads and the file storage build. After that, MX starts in less than one minute.
+
+### What you need
+
+| You need | For | Notes |
+|---|---|---|
+| A Mac | All of MX | Linux works for all parts except the iPhone app. |
+| Docker Desktop | The databases, sign-in, the file storage, and the encoder | Start it before you start MX. It asks you to approve its setup. |
+| Git and Node.js 20 | The MX commands | An AI assistant can install them for you. |
+| Xcode, with an iOS Simulator | The iPhone app and its share sheet | Install Xcode yourself from the Mac App Store, because it needs your Apple ID. Open it once, and add the iOS platform. You do not need Xcode for the web part. |
+| About 20 GB of free disk space | MX (10 GB) and the iPhone app build (10 GB) | Xcode needs more space for itself. Without the iPhone app, 10 GB is enough. |
+| An AI coding assistant (optional) | Help to run and change MX | For example, Claude Code, Codex, Gemini CLI, or Cursor. See [Change MX with an AI assistant](#change-mx-with-an-ai-assistant). |
+
+Step 1 gives the commands that check each tool.
 
 ### Quick start
 
@@ -137,7 +151,7 @@ The demo data is in [`server/api/db/seed/demo.ts`](server/api/db/seed/demo.ts).
 You also need these:
 
 - macOS or Linux. The iPhone app needs macOS.
-- About 15 GB of free disk space. MX uses about 10 GB: 4.5 GB of Docker images, 3.5 GB of Docker build cache, and 2.5 GB of packages and package caches. The iPhone app build needs about 10 GB more. Docker Desktop has its own disk limit: see **Settings > Resources**.
+- About 20 GB of free disk space, plus the space for Xcode. MX uses about 10 GB: 4.5 GB of Docker images, 3.5 GB of Docker build cache, and 2.5 GB of packages and package caches. The iPhone app build needs about 10 GB more. Docker Desktop has its own disk limit: see **Settings > Resources**.
 - These free ports: 3000, 3001, 5432, 6379, 8080, 9000, 9001, 54321, and 54322.
 
 To find the program that uses a port, run `lsof -nP -iTCP:5432 -sTCP:LISTEN`. Change `5432` to the port that you check.
@@ -247,6 +261,31 @@ This command runs `xcodegen` in `ios/`, and then opens `mx.xcodeproj` in Xcode.
 
 The `iOS Local` scheme connects to the API, to sign-in, and to the file storage on this Mac. For a real iPhone, read [`ios/README.md`](ios/README.md).
 
+### Step 10: Share a photo to a song, as an artist
+
+Artists used the iPhone share sheet to post a photo or a video to a song, from the Photos app. The demo account is the artist Harbor Lights, so it can share. The share sheet accepts photos, videos, and audio files.
+
+1. Do Step 9 first. The share sheet uses the sign-in of the MX app.
+2. Add a photo to the Simulator. In a Mac terminal, run this command. Change the path to your own photo or video:
+
+   ```bash
+   xcrun simctl addmedia booted ~/Pictures/photo.jpg
+   ```
+
+3. Open the **Photos** app in the Simulator. It is not on the first home screen, so run this command:
+
+   ```bash
+   xcrun simctl launch booted com.apple.mobileslideshow
+   ```
+
+4. Open the photo. Tap the **Share** button.
+5. Tap **MX** in the row of apps. If MX is not in the row, tap **More**.
+6. The **Share on MX** screen shows the artist **Harbor Lights** and the project **Slow Tide**. To post to a different song, tap **Project**.
+7. Type a caption. Leave **Sell** off, because selling needs Stripe. Tap **Post**.
+8. Close MX, and open it again. Find **Slow Tide** with the search field, and tap **Dial**. The new post shows at today's date.
+
+A fan account cannot share. Its share sheet says that only artists with a song can share.
+
 ### Local addresses
 
 While `yarn dev` runs, you can open these addresses. [`API.md`](API.md) lists all of them.
@@ -313,19 +352,30 @@ Run `yarn doctor` first. It names most causes.
 | The iPhone feed is empty. | Make sure that `yarn start` (or `yarn dev`) runs. Then run `yarn rw exec seed` in `server/`. |
 | Pictures do not load on the web or in the Simulator. | Make sure that MinIO runs: `docker compose ps minio`. Then open http://localhost:9000/public/demo/slow-tide.webp. |
 | The iPhone app shows an old picture after you change a demo picture. | The app keeps pictures in a cache by their address. Delete the app from the Simulator, and run it again. |
+| The new post from the share sheet does not show in the iPhone app. | The app loads the posts of a song when it starts. Close MX, and open it again. |
+| The share sheet says that only artists with a song can share. | Sign in to the MX app as the demo artist (Step 9). A fan account cannot share. |
 | The iPhone **Next** button stays off. | Type the ten digits only: `2015550123`. The app adds the +1. |
 | Sign-in shows no code field, or says to wait. The iPhone app says that a code was sent less than a minute ago. | Local sign-in sends one code to a phone number every 60 seconds (`max_frequency` in `identity/supabase/config.toml`). This limit also applies when you sign in on the web and then on the iPhone. Wait one minute, then try again. |
 | The output of `yarn start` shows `[vite] http proxy error` and `ECONNREFUSED`. | The web app started before the API. These lines stop when the API is ready. Wait for "MX is running". |
 
 ## Change MX with an AI assistant
 
-You do not need to be a programmer to run or change MX. An AI coding assistant, such as Claude Code, Codex, or Cursor, can run the commands, change the code, and explain each result.
+You do not need to be a programmer to run or change MX. An AI coding assistant, such as Claude Code, Codex, Gemini CLI, or Cursor, can run the commands, change the code, and explain each result.
 
-The file [`AGENTS.md`](AGENTS.md) tells the assistant how MX works, where to make each change, and how to check it. Most AI coding tools read it first. [`CLAUDE.md`](CLAUDE.md) points Claude Code to the same file.
+The file [`AGENTS.md`](AGENTS.md) tells the assistant how MX works, where to make each change, and how to check it. Most AI coding tools read it first. [`CLAUDE.md`](CLAUDE.md) points Claude Code to the same file, and [`GEMINI.md`](GEMINI.md) points Gemini CLI to it.
 
-1. Install an AI coding assistant. Claude Code is at https://claude.com/claude-code.
-2. Start the assistant in the `mx` folder.
-3. Copy one of these prompts, or tell the assistant what you want in your own words.
+1. Install the tools in [What you need](#what-you-need). The assistant can install Git and Node.js, but you install Docker Desktop and Xcode yourself.
+2. Install an AI coding assistant. Claude Code is at https://claude.com/claude-code.
+
+   **New to AI assistants?** In December 2026, two coding assistants are free, with usage limits:
+
+   - **Codex**, from OpenAI, is in the free ChatGPT plan. Check https://chatgpt.com/pricing.
+   - **Gemini CLI**, from Google, is free when you sign in with a Google account. It is at https://github.com/google-gemini/gemini-cli.
+
+   Claude Code needs a paid Claude plan, from $20 a month. Check https://claude.com/pricing. Plans and prices change.
+
+3. Start the assistant in the `mx` folder.
+4. Copy one of these prompts, or tell the assistant what you want in your own words.
 
 | Goal | Prompt |
 |---|---|
@@ -430,3 +480,7 @@ Copyright (c) 2022-2026 Majr Technology Corporation
 ## Trademarks
 
 The license does not give you the right to use the MX name or the MX icon. Read [`TRADEMARKS.md`](TRADEMARKS.md) before you publish a fork or a build. The [rebrand skill](.claude/skills/rebrand/SKILL.md) gives your fork its own name and icon.
+
+## Contributors
+
+Jamie Cannon, Jeremy Jones, Cory Nakabayashi, and Jacob Berger built MX.
