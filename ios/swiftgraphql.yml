@@ -1,0 +1,6 @@
+scalars:
+  DateTime: Date
+  Decimal: Decimal
+  JSON: String
+  JSONObject: String
+  UUID: UUID

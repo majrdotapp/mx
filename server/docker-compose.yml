@@ -1,0 +1,123 @@
+# The local MX stack: Postgres, Redis, MinIO, the media encoder, and a stand-in
+# for the encoder's key service. Run `yarn setup` once first: it writes the
+# secrets in .env that this file reads. Then run `yarn docker`.
+
+name: mx
+
+services:
+  appdb:
+    image: postgres:16
+    restart: unless-stopped
+    volumes:
+      - appdb-data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+    ports:
+      - '127.0.0.1:5432:5432'
+
+  redis:
+    image: redis:7-bullseye
+    restart: unless-stopped
+    command: redis-server --save 20 1 --loglevel warning
+    volumes:
+      - redis-data:/data
+    ports:
+      - '127.0.0.1:6379:6379'
+
+  minio:
+    build:
+      context: docker/minio
+      dockerfile: Dockerfile
+    volumes:
+      - minio-data:/data
+    environment:
+      - MINIO_ROOT_USER=minio-root-user
+      - MINIO_ROOT_PASSWORD=minio-root-password
+      - MINIO_REGION=us-west-2
+      - MINIO_VOLUMES=/data
+      - MINIO_NOTIFY_WEBHOOK_ENABLE_filedrop=on
+      - MINIO_NOTIFY_WEBHOOK_ENDPOINT_filedrop=http://host.docker.internal:3001/filedrop
+      - MINIO_NOTIFY_WEBHOOK_AUTH_TOKEN_filedrop=${FILEDROP_WEBHOOK_TOKEN:?Run yarn setup to create FILEDROP_WEBHOOK_TOKEN in .env}
+      - MINIO_NOTIFY_WEBHOOK_QUEUE_DIR_filedrop=/tmp/minio
+      - MINIO_NOTIFY_WEBHOOK_QUEUE_LIMIT_filedrop=10000
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    ports:
+      - '127.0.0.1:9000:9000'
+      - '127.0.0.1:9001:9001'
+
+  miniosetup:
+    build:
+      context: docker/minio
+      dockerfile: Dockerfile
+    depends_on:
+      - minio
+    restart: 'no'
+    volumes:
+      - minio-data:/data
+    environment:
+      - MINIO_ROOT_USER=minio-root-user
+      - MINIO_ROOT_PASSWORD=minio-root-password
+      - MINIO_REGION=us-west-2
+      - MINIO_ADDRESS=http://minio:9000
+    entrypoint: /app/majr/setup.sh
+
+  # The media encoder (../media-encoder). The API takes encode requests from the
+  # MX API. The worker encodes, writes the renditions to MinIO, and calls back
+  # to the MX API on the host.
+  encoder:
+    build: ../media-encoder
+    image: mx-media-encoder
+    restart: unless-stopped
+    environment: &encoder-env
+      REDIS_URL: redis://redis:6379/1
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: us-west-2
+      S3_ACCESS_KEY: minio-root-user
+      S3_SECRET_KEY: minio-root-password
+      S3_FORCE_PATH_STYLE: 'true'
+      KEY_MAP_URL: http://keymap:8790/v1/keys/map # gitleaks:allow (a URL, not a key)
+      KEY_MAP_TOKEN: local-key-map-token
+      MEDIA_ENCODING_CALLBACK_SECRET: ${MEDIA_ENCODING_CALLBACK_SECRET:?Run yarn setup to create MEDIA_ENCODING_CALLBACK_SECRET in .env}
+      # The callback goes to the MX API on this machine, which is a private
+      # address. Local use only: never set this on a shared deployment.
+      CALLBACK_ALLOW_PRIVATE_NETWORK: 'true'
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    ports:
+      - '127.0.0.1:8080:8080'
+    depends_on:
+      - redis
+      - minio
+      - keymap
+
+  encoder-worker:
+    build: ../media-encoder
+    image: mx-media-encoder
+    restart: unless-stopped
+    command: ['node', 'dist/worker.js']
+    environment: *encoder-env
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    depends_on:
+      - redis
+      - minio
+
+  # Stand-in for the key service that the encoder reads its API keys from
+  # (docker/keymap.mjs). It accepts one key: the MX API's encoder token.
+  keymap:
+    image: node:24-alpine
+    restart: unless-stopped
+    command: ['node', '/keymap.mjs']
+    volumes:
+      - ./docker/keymap.mjs:/keymap.mjs:ro
+    environment:
+      KEY_MAP_TOKEN: local-key-map-token
+      MEDIA_ENCODING_SERVICE_TOKEN: ${MEDIA_ENCODING_SERVICE_TOKEN:?Run yarn setup to create MEDIA_ENCODING_SERVICE_TOKEN in .env}
+
+volumes:
+  appdb-data:
+  redis-data:
+  minio-data:

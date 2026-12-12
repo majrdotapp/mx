@@ -1,0 +1,405 @@
+name: mx
+options:
+  bundleIdPrefix: app.majr
+  indentWidth: 2
+  tabWidth: 2
+
+configs:
+  Local Debug: debug
+  Dev Debug: debug
+  Prod Debug: debug
+  Local Release: release
+  Dev Release: release
+  Prod Release: release
+
+configFiles:
+  Local Debug: Configuration/Local.xcconfig
+  Local Release: Configuration/Local.xcconfig
+  Dev Debug: Configuration/Dev.xcconfig
+  Dev Release: Configuration/Dev.xcconfig
+  Prod Debug: Configuration/Prod.xcconfig
+  Prod Release: Configuration/Prod.xcconfig
+
+packages:
+  PhoneNumberKit:
+    url: https://github.com/marmelroy/PhoneNumberKit
+    from: 3.5.7
+  Alamofire:
+    url: https://github.com/Alamofire/Alamofire
+    from: 5.8.0
+  Kingfisher:
+    url: https://github.com/onevcat/Kingfisher
+    from: 8.12.0
+  Knock:
+    url: https://github.com/knocklabs/knock-swift.git
+    from: 1.2.9
+  LRUCache:
+    url: https://github.com/nicklockwood/LRUCache
+    from: 1.0.0
+  Singular:
+    url: https://github.com/singular-labs/Singular-iOS-SDK
+    from: 12.9.0
+  Sentry:
+    url: https://github.com/getsentry/sentry-cocoa
+    from: 9.26.0
+  NavigationStack:
+    url: https://github.com/matteopuc/swiftui-navigation-stack.git
+    from: 1.0.6
+  URLRouting:
+    url: https://github.com/pointfreeco/swift-url-routing
+    from: 0.6.2
+  SwiftyUserDefaults:
+    url: https://github.com/sunshinejr/SwiftyUserDefaults
+    from: 5.3.0
+  SwiftUIShimmer:
+    url: https://github.com/markiv/SwiftUI-Shimmer
+    from: 1.0.0
+  MX:
+    path: Packages/mx
+
+targetTemplates:
+  Base:
+    settings:
+      base:
+        SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
+        TARGETED_DEVICE_FAMILY: "1" # disable iPad support
+        SUPPORTS_MACCATALYST: "NO"
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: "NO"
+      configs:
+        release:
+          # Release is optimized again. An earlier version used "-Onone" to
+          # work around a Swift lifetime verifier bug during
+          # archiving, which meant feed decode, scrolling and JSON parsing all
+          # shipped several times slower than they needed to — on the one build
+          # customers get — and burned battery doing it.
+          #
+          # Verified: an `iOS Prod` archive on Xcode 26.5 compiles all three
+          # app targets and 24 of the package's 25 modules at -O. Only
+          # `MediaPlayers` still fails, and it alone keeps -Onone — see
+          # Packages/mx/Package.swift.
+          #
+          # Re-verify with:
+          #
+          #   xcodegen
+          #   xcodebuild archive -scheme 'iOS Prod'
+          #
+          # Do NOT pass `-configuration Release`. The configurations here are
+          # named "Prod Release", "Dev Debug" and so on (configs, below), so a
+          # bare "Release" matches nothing and the archive silently resolves
+          # targets against the wrong one — App Clip bundles land in
+          # "Dev Debug-iphoneos" and the copy fails. The scheme's Prod variant
+          # already selects "Prod Release"; let it.
+          #
+          # Note that passing SWIFT_OPTIMIZATION_LEVEL=-O on the command line
+          # would NOT have tested this properly: the MX package carried its own
+          # -Onone via unsafeFlags, which is appended after the build setting,
+          # and Swift takes the last optimization flag it sees. That covered
+          # 23,658 of the app's ~30,000 lines. Both sites were cleared
+          # together; Package.swift has the matching note.
+          #
+          # A module-cache error naming .pcm files and mismatched
+          # -fmessage-length is not this: that flag carries terminal width, so
+          # two builds at two widths split the cache. Clear it with
+          # `rm -rf ~/Library/Developer/Xcode/DerivedData/ModuleCache.noindex`.
+          #
+          # If the archive fails, the compiler names the file. Put the
+          # exception there — per-file in Build Rules, or `@_optimize(none)` on
+          # the one function — never project-wide again.
+          SWIFT_OPTIMIZATION_LEVEL: "-O"
+        
+
+    info:
+      path: ${target_name}/Info.plist
+      properties:
+        CFBundleName: MX
+        # Home Screen label — the product name, canonically uppercase.
+        # Replaced the earlier "dial" label (which replaced "majr bts"), and
+        # recased from "mx" before the name ever reached the App Store.
+        CFBundleDisplayName: MX
+        CFBundleShortVersionString: "4.4.0"
+        CFBundleVersion: "0"
+        LSMinimumSystemVersion: "12.3"
+
+  Configuration:
+    info:
+      path: ${target_name}/Info.plist
+      properties:
+        SINGULAR_SDK_SECRET: $(SINGULAR_SDK_SECRET)
+        SINGULAR_SDK_KEY: $(SINGULAR_SDK_KEY)
+        API_BASE_URL: $(API_BASE_URL)
+        IDENTITY_URL: $(IDENTITY_URL)
+        IDENTITY_PUBLISHABLE_KEY: $(IDENTITY_PUBLISHABLE_KEY)
+        ENVIRONMENT: $(ENVIRONMENT)
+        MEDIA_BASE_URL: $(MEDIA_BASE_URL)
+        POSTHOG_PROJECT_TOKEN: $(POSTHOG_PROJECT_TOKEN)
+        SENTRY_DSN: $(SENTRY_DSN)
+        STRIPE_PUBLISHABLE_KEY: $(STRIPE_PUBLISHABLE_KEY)
+        VERSION_CHECK_ENABLED: $(VERSION_CHECK_ENABLED)
+        TIMEOUT_INTERVAL_FOR_REQUESTS: $(TIMEOUT_INTERVAL_FOR_REQUESTS)
+        KNOCK_PUBLISHABLE_KEY: $(KNOCK_PUBLISHABLE_KEY)
+        KNOCK_FEED_ID: $(KNOCK_FEED_ID)
+        KNOCK_FEED_USER_ID: $(KNOCK_FEED_USER_ID)
+
+targets:
+  ShareExtension:
+    templates:
+      - Base
+      - Configuration
+    type: app-extension
+    platform: iOS
+    deploymentTarget: 18.0
+    sources:
+      - path: ShareExtension
+        excludes:
+          - "**/*Tests.swift"
+
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.majr.mx.${target_name}
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG $(inherited)"
+
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        NSExtension:
+          NSExtensionAttributes:
+            NSExtensionActivationRule: |
+              SUBQUERY (
+              extensionItems,
+              $extensionItem,
+                SUBQUERY (
+                  $extensionItem.attachments,
+                  $attachment,
+                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image" OR
+                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.movie" OR
+                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.audio"
+                ).@count >= 1
+              ).@count >= 1
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: ShareExtension.ShareViewController
+
+    entitlements:
+      path: ${target_name}/${target_name}.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.app.majr.mx
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)app.majr.SharedItems
+
+    dependencies:
+      - package: Alamofire
+      - package: Kingfisher
+      - package: Sentry
+      - package: SwiftyUserDefaults
+      - package: MX
+        products:
+          - AppCore
+          - Configuration
+          - Helpers
+          - Models
+          - Search
+          - IdentityAuth
+
+  SongPreviewClip:
+    templates:
+      - Base
+      - Configuration
+    type: application.on-demand-install-capable
+    platform: iOS
+    deploymentTarget: 18.0
+    sources:
+      - path: ${target_name}
+        excludes:
+          - "**/*Tests.swift"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.majr.mx.${target_name}
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: APPCLIP
+
+    info:
+      path: ${target_name}/Info.plist
+      properties:
+        CFBundlePackageType: APPL
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UILaunchScreen:
+          UIColorName: LaunchScreenBackground
+
+    entitlements:
+      path: ${target_name}/${target_name}.entitlements
+      properties:
+        com.apple.developer.associated-domains:
+          # App Clips claim a domain via the `appclips:` prefix — this is what lets
+          # iOS resolve a rich App Clip card for a getmx.app URL (NFC, QR,
+          # Safari). `applinks:` only routes to the full app as a universal link, so
+          # without `appclips:` an NFC tap falls back to the generic "Open in app"
+          # banner. Both prefixes are kept per Apple's guidance.
+          - "appclips:getmx.app"
+          - "applinks:getmx.app"
+        com.apple.developer.parent-application-identifiers:
+          - $(AppIdentifierPrefix)app.majr.mx
+
+    dependencies:
+      - package: Kingfisher
+      - package: LRUCache
+      - package: Sentry
+      - package: SwiftyUserDefaults
+      - package: MX
+        products:
+          - AppCore
+          - Configuration
+          - GraphQLClient
+          - Helpers
+          - MediaPlayers
+          - Models
+
+    scheme:
+      configVariants:
+        - Local
+        - Dev
+        - Prod
+
+  iOS:
+    templates:
+      - Base
+      - Configuration
+    type: application
+    platform: iOS
+    deploymentTarget: 18.0
+    sources:
+      - path: ${target_name}
+        excludes:
+          - "**/*Tests.swift"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.majr.mx
+        SWIFT_OBJC_BRIDGING_HEADER: iOS/iOS-Bridging-Header.h
+
+    scheme:
+      storeKitConfiguration: iOS/majr.storekit
+      # The app-layer unit tests (view models, view controllers). Package
+      # logic is tested in Packages/mx/Tests under the MX-Package scheme.
+      testTargets:
+        - iOSTests
+      environmentVariables:
+        OS_ACTIVITY_MODE: disable
+        PATH: PATH=${PATH}:/usr/local/bin
+
+      configVariants:
+        - Local
+        - Dev
+        - Prod
+
+    info:
+      path: ${target_name}/Info.plist
+      properties:
+        NSUserTrackingUsageDescription: "MX uses your data to provide better music recommendations to you."
+        CFBundlePackageType: APPL
+        CFBundleURLTypes:
+          - CFBundleTypeRole: Viewer
+            CFBundleURLName: app.majr.mx
+            CFBundleURLSchemes: [majr]
+        ITSAppUsesNonExemptEncryption: false
+        UIBackgroundModes:
+          - audio
+          - fetch
+          - processing
+          - remote-notification
+        BGTaskSchedulerPermittedIdentifiers:
+          - app.majr.mx.background-upload
+        # The two still hubs, drawn at Splash's size and spacing, so cold
+        # launch flows into the turning Splash with no jump (iOS/Views/Splash.swift).
+        UILaunchScreen:
+          UIColorName: LaunchScreenBackground
+          UIImageName: LaunchHubs
+        UIViewControllerBasedStatusBarAppearance: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+
+    entitlements:
+      path: ${target_name}/${target_name}.entitlements
+      properties:
+        aps-environment: development
+        com.apple.developer.associated-domains:
+          # Apple requires the App Clip's invocation domains to be claimed with the
+          # `appclips:` prefix on BOTH the App Clip target and its containing app,
+          # otherwise device/App Store Connect domain validation can reject the
+          # association and NFC/QR taps fall back to the generic full-app banner.
+          # `applinks:` is also kept for the full app's universal-link handling.
+          - "appclips:getmx.app"
+          - "applinks:getmx.app"
+        com.apple.developer.in-app-payments:
+          - merchant.app.majr.mx
+        com.apple.security.application-groups:
+          - group.app.majr.mx
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)app.majr.SharedItems
+
+    dependencies:
+      - target: ShareExtension
+      - target: SongPreviewClip
+      - package: Sentry
+      - package: Singular
+      - package: NavigationStack
+      - package: PhoneNumberKit
+      - package: URLRouting
+      - package: Knock
+      - package: SwiftUIShimmer
+        products: 
+          - Shimmer
+      - package: MX
+        products:
+          - AdaptiveSheet
+          - Analytics
+          - AppCore
+          - Auth
+          - Carousel
+          - Configuration
+          - Dial
+          - Discover
+          - FullScreenSwipeNavigationController
+          - Gallery
+          - Haptics
+          - Helpers
+          - Listen
+          - Lyrics
+          - KnockClient
+          - MediaPlayers
+          - Models
+          - Navigation
+          - Persistence
+          - Purchasing
+          - Routing
+          - Search
+          - ShareSheetView
+          - IdentityAuth
+
+  # App-layer unit tests: the *Tests.swift files beside the code under iOS/
+  # (every app target excludes them from its own sources) plus the shared
+  # stubs in Tests/. Hosted in the app, so `@testable import iOS` reaches
+  # internal types such as ArtistViewModel. Run with:
+  #   xcodebuild test -scheme 'iOS Local' -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+  iOSTests:
+    # Not on the Base template: its `info` block would write an app-style
+    # Info.plist (CFBundleName MX, the marketing version) for this bundle.
+    # Only its device settings are copied.
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: 18.0
+    sources:
+      - path: iOS
+        includes:
+          - "**/*Tests.swift"
+      - path: Tests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.majr.mx.tests
+        GENERATE_INFOPLIST_FILE: "YES"
+        SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
+        TARGETED_DEVICE_FAMILY: "1"
+    dependencies:
+      - target: iOS
+      - package: MX
+        products:
+          - Haptics
+          - Models

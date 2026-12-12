@@ -1,0 +1,91 @@
+# Local dependencies for development + the e2e script: Redis (queue) and MinIO (S3).
+# `docker compose up -d` then `npm run e2e`. Not used in the deployed image.
+
+services:
+  # Non-default host ports so this stack doesn't collide with the MX server's
+  # local Redis (6379) / MinIO (9000) when both are up. Containers talk over the compose
+  # network; only the host bindings are remapped.
+  redis:
+    image: redis:7-alpine
+    ports:
+      - '127.0.0.1:6380:6379'
+
+  # MinIO publishes no images, so this builds MinIO and mc from source with the
+  # MX server's Dockerfile (../server/docker/minio/Dockerfile).
+  minio:
+    build: ../server/docker/minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - '127.0.0.1:9100:9000'
+      - '127.0.0.1:9101:9001'
+
+  # One-shot: create the source ("uploads") and destination ("public") buckets and
+  # make "public" anonymously readable, mirroring the MX server's bucket layout. Also creates the
+  # PRIVATE managed-scratch bucket (managed storage): never anonymous — reachable only via presigned
+  # URLs, which is exactly what the managed E2E exercises. A best-effort 3-day expiry lifecycle
+  # rule is also set; the service computes objectExpiresAt from
+  # SCRATCH_OBJECT_TTL_SECONDS regardless, so a missing rule never breaks the run.
+  createbuckets:
+    build: ../server/docker/minio
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      until (mc alias set local http://minio:9000 minioadmin minioadmin) do echo waiting for minio; sleep 1; done;
+      mc mb -p local/uploads;
+      mc mb -p local/public;
+      mc mb -p local/scratch;
+      echo '{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::public/*\"]}]}' > /tmp/public-read.json;
+      mc anonymous set-json /tmp/public-read.json local/public;
+      (mc ilm rule add --expire-days 3 local/scratch || mc ilm add --expiry-days 3 local/scratch) || echo 'scratch lifecycle rule skipped';
+      exit 0;
+      "
+
+  # Image-true worker: the ACTUAL Dockerfile `runtime` image (the image a deployment runs)
+  # draining the compose queue, instead of the in-process host worker the e2e scripts spawn by
+  # default. This is how a runtime bump (Node / ffmpeg base image) is verified pre-merge — the
+  # host's own ffmpeg/Node never exercise the shipped binary. Excluded from the default `up`
+  # by the profile, so plain `docker compose up -d` is unchanged.
+  #
+  #   docker compose --profile image-test up -d --build
+  #   REDIS_URL=redis://localhost:6380 S3_ENDPOINT=http://localhost:9100 S3_REGION=us-east-1 \
+  #   S3_ACCESS_KEY=minioadmin S3_SECRET_KEY=minioadmin S3_FORCE_PATH_STYLE=true \
+  #   MEDIA_ENCODING_CALLBACK_SECRET=dev-callback-secret \
+  #   E2E_EXTERNAL_WORKER=1 E2E_CALLBACK_HOST=host.docker.internal npm run e2e
+  #
+  # For a one-time prod-architecture pass on an Apple-Silicon host, uncomment `platform` (Docker
+  # Desktop runs the amd64 static ffmpeg under Rosetta — functionally faithful, just slower).
+  worker:
+    profiles: ['image-test']
+    build:
+      context: .
+      target: runtime
+    # platform: linux/amd64
+    command: ['node', 'dist/worker.js']
+    depends_on:
+      - redis
+      - minio
+      - createbuckets
+    environment:
+      # Compose-network DNS + container ports (the host sees 6380 / 9100; containers see the
+      # real 6379 / 9000). The worker reads/writes MinIO as `minio:9000`; the host-side e2e
+      # script seeds/asserts via `localhost:9100` — same store, each client signs its own host.
+      REDIS_URL: redis://redis:6379
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: us-east-1
+      S3_ACCESS_KEY: minioadmin
+      S3_SECRET_KEY: minioadmin
+      S3_FORCE_PATH_STYLE: 'true'
+      # Must equal the host script's secret, or the callback signature check fails the run.
+      MEDIA_ENCODING_CALLBACK_SECRET: dev-callback-secret
+      # The callback goes to the host (host.docker.internal), a private address. Local use
+      # only: never set this on a shared deployment.
+      CALLBACK_ALLOW_PRIVATE_NETWORK: 'true'
+    extra_hosts:
+      # Lets the containerized worker reach the host's callback listener (e2e: 8799, e2e-fail:
+      # 8798) via E2E_CALLBACK_HOST=host.docker.internal. No-op on Docker Desktop (already
+      # resolvable); required on Linux engines.
+      - host.docker.internal:host-gateway

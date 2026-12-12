@@ -1,0 +1,144 @@
+name: Test
+
+# ⚠️ OFF — manual trigger only. We test locally, before pushing.
+#
+# This used to run on every PR into prod: api + web Jest, the lint ratchet and the
+# api type-check ratchet — four Linux jobs, ~9 billed minutes per push. It no longer
+# gates anything. The same checks run locally (AGENTS.md, "Before you push") and a PR
+# lists them as run. Nothing automated stops a PR that skipped them: that is now the
+# author's job, and the reviewer's.
+#
+# The paragraph below is why this was added. It is still a reason to RUN the checks;
+# it is no longer a reason to pay GitHub to run them.
+#
+# ---
+#
+# Runs the Jest suites (api and web), the lint ratchet and the api type-check
+# ratchet on every PR targeting the auto-deploying branch. Merging to `prod` ships + migrates immediately (see
+# .github/workflows/fly.yml), so this is the gate that has to be green before a
+# merge. Without it the api suite silently bit-rotted (no CI ran it), and no job
+# had ever run `tsc` — which is how a dead error handler shipped that
+# the type checker had been flagging all along. The web suite was unguarded for
+# the same reason and had already broken: two of its seven suites died on an
+# untransformed ES module, which nobody saw because nothing ran them.
+
+# ⚠️ OFF — see the header at the top of this file.
+#
+# Original triggers — restore these verbatim to turn it back on:
+#
+#   on:
+#     pull_request:
+#       branches:
+#         - prod
+on:
+  workflow_dispatch:
+
+# A newer push to the same PR cancels the in-flight run.
+concurrency:
+  group: test-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      # The Redwood api test runner does `prisma db push --force-reset` against
+      # TEST_DATABASE_URL, so it needs a real Postgres. Creds + db name mirror the
+      # committed .env.defaults (majr_test) so the runner picks them up unchanged.
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: majr_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/majr_test
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/majr_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Enable Corepack
+        run: corepack enable
+      - name: Install dependencies
+        run: yarn install --immutable
+      # `--forceExit`: the suite completes in seconds but a pre-existing leaked
+      # handle (Prisma/logger teardown) otherwise keeps Jest alive indefinitely,
+      # which would hang the job. Force-exit returns the real pass/fail code.
+      - name: Run api tests
+        run: yarn rw test api --no-watch --forceExit
+
+  web:
+    name: Web tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Enable Corepack
+        run: corepack enable
+      - name: Install dependencies
+        run: yarn install --immutable
+      # No database and no generated types: these render components against a
+      # mocked GraphQL client and the router mock, so the suite is pure jsdom.
+      - name: Run web tests
+        run: yarn rw test web --no-watch
+
+  lint:
+    name: Lint ratchet
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Enable Corepack
+        run: corepack enable
+      - name: Install dependencies
+        run: yarn install --immutable
+      # No database and no generated types: ESLint only reads source and config.
+      #
+      # This job exists because nothing here linted until now, and that gap has
+      # already cost something: a grouped dependency update bumped
+      # prettier-plugin-tailwindcss to a release needing prettier 3 while the
+      # repo runs prettier 2, and `yarn rw lint` died outright. All three of the
+      # other jobs passed. The ratchet treats ESLint failing to START as a hard
+      # failure rather than as zero findings, which is what makes that visible.
+      - name: Check for new lint errors
+        run: node .github/scripts/lint-ratchet.mjs
+
+  typecheck:
+    name: API type-check ratchet
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Enable Corepack
+        run: corepack enable
+      - name: Install dependencies
+        run: yarn install --immutable
+      # api/tsconfig.json includes .redwood/types, so the generated types have to
+      # exist before tsc runs or every one of them reports as missing. This reads
+      # schema.prisma and the SDLs only — no database, no .env.
+      - name: Generate Redwood types
+        run: yarn rw g types
+      # Blocks only NEW type errors; the ~190 pre-existing ones are burndown work.
+      # See the header comment in the script for why this gate exists at all.
+      - name: Check for new type errors
+        run: node .github/scripts/typecheck-ratchet.mjs

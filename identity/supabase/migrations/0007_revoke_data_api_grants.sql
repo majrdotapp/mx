@@ -1,0 +1,53 @@
+-- Revoke the Data API grants that Supabase's default privileges handed anon and
+-- authenticated on the two identity tables.
+--
+-- 0001 and 0003 both state the posture as "RLS on with ZERO policies ... no Data
+-- API grants". The RLS half was true; the grants half never was. ALTER DEFAULT
+-- PRIVILEGES on the public schema grants both roles full CRUD on every table
+-- created there, so both tables have been reachable through PostgREST since the
+-- day they were created — with RLS as the SOLE control rather than the second of
+-- two. Probed unauthenticated with the publishable key, reads returned `200 []`
+-- and writes were rejected `42501`: RLS was doing all of the work alone.
+--
+-- Nothing legitimate loses access. Both writers hold service-role credentials —
+-- resend-events upserts email_suppressions with SERVICE_ROLE_KEY, and product
+-- backends upsert product_access with their named sb_secret_ key — and
+-- service_role keeps its own grants and bypasses RLS regardless.
+-- custom_access_token_hook runs as supabase_auth_admin and is untouched.
+--
+-- What this does and does not buy. It does NOT close a hole that a SELECT policy
+-- would open: Postgres requires an applicable policy per operation, so a
+-- `for select` policy permits only reads no matter what the grants say, and
+-- WITH CHECK does not turn a read policy into a write one. Access needs the
+-- grant AND the policy; today only the policy half is missing, which is why RLS
+-- has been holding on its own.
+--
+-- What it buys is that second half. Right now a single mistaken policy is the
+-- whole distance to a write hole — `create policy ... for all using (true)`, the
+-- most copy-pasted line in Postgres, would be live the moment it ran, because
+-- the grants are already sitting there. After this revoke that same mistake
+-- grants nothing until someone also, deliberately, writes a GRANT. Two
+-- independent things must go wrong instead of one.
+--
+-- It also stops PostgREST advertising the tables at all: reachable-but-empty
+-- (`200 []`) discloses that they exist and what they are called; `401` does not.
+--
+-- FOR WHOEVER ADDS THE CROSS-SELL READ SURFACE 0001 ANTICIPATES: you now need
+-- BOTH halves, and the grant must name only what you mean —
+--   grant select on public.product_access to authenticated;
+--   create policy ... on public.product_access for select to authenticated using (...);
+-- A policy on its own will look correct and return nothing.
+--
+-- Scope is deliberately these two tables, not ALTER DEFAULT PRIVILEGES: changing
+-- the schema default silently changes every table added later, including ones
+-- that may legitimately want a client read surface. Future tables decide for
+-- themselves.
+--
+-- VERIFICATION (this migration's regression test — run against the deployed
+-- project, not a helper): an unauthenticated read with the publishable/anon key
+-- must flip from 200 to 401.
+--   curl -s -o /dev/null -w '%{http_code}\n' -H "apikey: $ANON_KEY" \
+--     "https://$PROJECT_REF.supabase.co/rest/v1/product_access?select=*"
+
+revoke all on public.product_access from anon, authenticated;
+revoke all on public.email_suppressions from anon, authenticated;

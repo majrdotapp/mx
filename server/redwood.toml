@@ -1,0 +1,28 @@
+# This file contains the configuration settings for your Redwood app.
+# This file is also what makes your Redwood app a Redwood app.
+# If you remove it and try to run `yarn rw dev`, you'll get an error.
+#
+# For the full list of options, see the "App Configuration: redwood.toml" doc:
+# https://redwoodjs.com/docs/app-configuration-redwood-toml
+
+[web]
+  title = "MX"
+  host = "0.0.0.0"
+  port = 3000
+  apiUrl = "${API_BASE_URL:/}"
+  sourceMap = true
+  includeEnvironmentVariables = [
+    "API_BASE_URL",
+    "APP_DOMAIN",
+    "ENV_NAME",
+    "RELEASE_VERSION",
+    "RELEASE_DATE",
+    "MEDIA_BASE_URL",
+    "IDENTITY_URL",
+    "IDENTITY_PUBLISHABLE_KEY",
+    "SENTRY_DSN_WEB",
+  ] # any ENV vars that should be available to the web side, see https://redwoodjs.com/docs/environment-variables#web
+[api]
+  port = 3001
+[browser]
+  open = false

@@ -1,0 +1,12 @@
+{
+  // Typecheck-wide config: everything tsx runs unchecked at build time (scripts/) plus src.
+  // The build config stays src-only (rootDir/outDir shape); this one exists because
+  // `npm run e2e` executes scripts/ via tsx with no compile step, so a signature change in
+  // src/ can strand a script until it throws at runtime unless something typechecks it.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "."
+  },
+  "include": ["src/**/*", "scripts/**/*"]
+}

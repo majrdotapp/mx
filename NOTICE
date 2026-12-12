@@ -1,0 +1,42 @@
+MX
+Copyright 2022-2026 Majr Technology Corporation
+
+This product includes software developed by Majr Technology Corporation.
+The Apache License 2.0 in LICENSE applies to this product, except where
+a file or this notice names a different license.
+
+This repository also contains the third-party material below.
+Each item keeps its own license.
+
+1. Yarn 3.6.1 and @yarnpkg/plugin-workspace-tools
+   Files: server/.yarn/releases/yarn-3.6.1.cjs
+          server/.yarn/plugins/@yarnpkg/plugin-workspace-tools.cjs
+   Copyright (c) 2016-present, Yarn Contributors.
+   License: BSD-2-Clause. https://github.com/yarnpkg/berry
+
+2. Geist Mono
+   File: ios/Packages/mx/Sources/Helpers/Resources/Fonts/GeistMono-VariableFont_wght.ttf
+   Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font)
+   License: SIL Open Font License 1.1, in GeistMono-OFL.txt beside the font.
+
+3. Material Icons, adapted
+   Files: ios/iOS/Assets.xcassets/Icons/Feed, PauseCircle, PlayCircle,
+          Refresh, Stack; ios/iOS/Assets.xcassets/Share;
+          ios/iOS/Assets.xcassets/ProductEducation/Swipe*
+   Copyright Google LLC.
+   License: Apache License 2.0. https://github.com/google/material-design-icons
+
+4. Apple root certificates
+   Files: server/api/certs/apple/*.cer
+   Apple Inc. public root certificates, from https://www.apple.com/certificateauthority/
+
+5. Artist photos in the demo data
+   Files: server/docker/minio/app/majr/demo/harbor-lights.webp,
+          neon-orchard.webp, quiet-hours.webp
+   Photos used with the permission of their copyright owner, under the
+   Apache License 2.0. The demo artists are fictional, and the photos do
+   not show them.
+
+"MX", "majr", the MX and majr logos, and the MX app icon are trademarks
+of Majr Technology Corporation. The Apache License 2.0 does not give
+permission to use them. Read TRADEMARKS.md.

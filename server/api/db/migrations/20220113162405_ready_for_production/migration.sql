@@ -1,0 +1,2 @@
+-- AlterEnum
+ALTER TYPE "SongStatus" ADD VALUE 'READY_FOR_PRODUCTION';

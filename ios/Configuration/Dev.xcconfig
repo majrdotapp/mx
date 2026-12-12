@@ -1,0 +1,10 @@
+// dev: a deployed server. Set the four URL and key values in Secrets.xcconfig.
+#include "Shared.xcconfig"
+
+ENVIRONMENT = dev
+API_BASE_URL =
+IDENTITY_URL =
+IDENTITY_PUBLISHABLE_KEY =
+MEDIA_BASE_URL =
+
+#include? "Secrets.xcconfig"

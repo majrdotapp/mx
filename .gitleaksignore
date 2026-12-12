@@ -1,0 +1,12 @@
+# Checked false positives (2026-12-07). Each line is a gitleaks fingerprint.
+# - appStore*.test.ts: fake 'sk_live_...' strings in tests, not keys.
+# - yarn-3.6.1.cjs: the bundled Yarn release, third-party code.
+# - .env.defaults: the fixed publishable key of the local Supabase CLI. It is
+#   the same on every machine. The fingerprint has a line number, so update it
+#   when lines above IDENTITY_PUBLISHABLE_KEY change.
+server/api/src/lib/appStore.test.ts:stripe-access-token:91
+server/api/src/lib/appStore.test.ts:stripe-access-token:94
+server/api/src/lib/appStorePricing.test.ts:stripe-access-token:89
+server/api/src/lib/appStorePricing.test.ts:stripe-access-token:143
+server/.yarn/releases/yarn-3.6.1.cjs:generic-api-key:127
+server/.env.defaults:generic-api-key:107

@@ -1,0 +1,19 @@
+// Values that every configuration shares. Local, Dev, and Prod include this file.
+// Put your own values in Secrets.xcconfig (copy Secrets.example.xcconfig).
+// Secrets.xcconfig is not in git, and it overrides every value here.
+
+// Your Apple developer team. Simulator builds work without one.
+DEVELOPMENT_TEAM =
+
+VERSION_CHECK_ENABLED = true
+TIMEOUT_INTERVAL_FOR_REQUESTS = 20
+
+// Optional services. Each one is off when its value is empty.
+SENTRY_DSN =
+STRIPE_PUBLISHABLE_KEY =
+POSTHOG_PROJECT_TOKEN =
+SINGULAR_SDK_KEY =
+SINGULAR_SDK_SECRET =
+KNOCK_PUBLISHABLE_KEY =
+KNOCK_FEED_ID =
+KNOCK_FEED_USER_ID =

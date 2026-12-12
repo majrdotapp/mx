@@ -1,0 +1,23 @@
+{
+  "api/src/functions/env/env.ts|@typescript-eslint/no-unused-vars": 2,
+  "api/src/lib/fees.ts|@redwoodjs/process-env-computed": 2,
+  "api/src/services/artists/artists.ts|@typescript-eslint/no-unused-vars": 4,
+  "api/src/services/lyrics/lyrics.ts|@typescript-eslint/no-unused-vars": 2,
+  "api/src/services/posts/posts.ts|@typescript-eslint/no-unused-vars": 2,
+  "api/src/services/reporting/reporting.ts|@typescript-eslint/no-unused-vars": 1,
+  "api/src/services/songs/songs.ts|@typescript-eslint/no-unused-vars": 1,
+  "api/src/services/users/users.ts|@typescript-eslint/no-unused-vars": 2,
+  "web/src/components/ArtistsListCell/ArtistsListCell.tsx|@typescript-eslint/no-unused-vars": 3,
+  "web/src/components/LyricsEditor/LyricCommentary.tsx|@typescript-eslint/no-unused-vars": 6,
+  "web/src/components/LyricsEditor/LyricCommentary.tsx|import/order": 4,
+  "web/src/components/LyricsEditor/LyricCommentary.tsx|jsx-a11y/label-has-associated-control": 1,
+  "web/src/components/LyricsEditor/LyricsEditor.tsx|@typescript-eslint/no-unused-vars": 2,
+  "web/src/components/LyricsEditor/SelectionContextMenu.tsx|@typescript-eslint/no-unused-vars": 4,
+  "web/src/components/LyricsEditor/extensions/section/SectionView.tsx|@typescript-eslint/no-unused-vars": 1,
+  "web/src/components/PostsList/SetCoverButton.tsx|jsx-a11y/click-events-have-key-events": 1,
+  "web/src/components/PostsList/SetCoverButton.tsx|jsx-a11y/interactive-supports-focus": 1,
+  "web/src/components/PostsList/SetProfileButton.tsx|jsx-a11y/click-events-have-key-events": 1,
+  "web/src/components/PostsList/SetProfileButton.tsx|jsx-a11y/interactive-supports-focus": 1,
+  "web/src/pages/LoginPage/LoginPage.tsx|@typescript-eslint/no-unused-vars": 2,
+  "web/src/pages/SignupPage/SignupPage.tsx|@typescript-eslint/no-unused-vars": 2
+}

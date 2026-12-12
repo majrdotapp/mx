@@ -1,0 +1,98 @@
+# Supabase Auth configuration for MX: sign-in with a code sent to a phone number.
+# Run it locally with the Supabase CLI:
+#
+#   npx supabase@2.118.0 start --workdir identity
+#
+# Run this command in the repository root. `yarn start` in ../server runs it for you.
+#
+# The migrations in ./migrations add the access-token hook below and the claims
+# that the MX server reads (product access, phone_verified, email_verified).
+
+project_id = "mx-identity"
+
+[auth]
+# The MX web app in local development (server/redwood.toml, [web] port).
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/**"]
+enable_signup = true
+# Never link anonymous tokens to an account. Keep this off.
+enable_anonymous_sign_ins = false
+enable_manual_linking = true
+jwt_expiry = 3600
+# ES256 signing key for access tokens. The MX server accepts only ES256.
+# `yarn setup` (in ../server) makes this file. It is a private key: never commit it.
+signing_keys_path = "./signing_keys.json"
+# No MX screen uses passwords, but the password grant still exists in the API.
+# So any password must be strong.
+minimum_password_length = 16
+password_requirements = "lower_upper_letters_digits_symbols"
+
+[auth.email]
+enable_signup = true
+# Keep this true. With it false, an email change applies at once, with no proof
+# that the person owns the inbox.
+enable_confirmations = true
+double_confirm_changes = false
+otp_length = 6
+otp_expiry = 900
+
+[auth.sms]
+enable_signup = true
+# Keep this true. The phone_verified claim depends on it: without it, a phone
+# number is marked confirmed with no code.
+enable_confirmations = true
+template = "Your MX code is {{ .Code }}"
+max_frequency = "60s"
+
+[auth.sms.test_otp]
+# CAUTION: remove this section before you use this file for a real deployment.
+# Anyone who knows the fixed code can sign in as this number.
+# Local test number with a fixed code. No SMS is sent for it. 555-01xx numbers
+# are reserved for fiction, so this number belongs to nobody. Area code 201 is
+# a real area code, so phone libraries (the iOS app's too) accept the number.
+# Sign in with +1 201 555 0123 and the code 123456.
+12015550123 = "123456"
+
+[auth.sms.twilio]
+# Placeholder values. Supabase needs an SMS provider to accept phone sign-in,
+# but the test number above never sends a message. A real number fails to send,
+# which is what you want on a local machine. To send real SMS, set your own
+# Twilio values here. Do not commit a real auth token: write it as
+# "env(TWILIO_AUTH_TOKEN)", and set that variable in your shell.
+enabled = true
+account_sid = "AC00000000000000000000000000000000"
+message_service_sid = "MG00000000000000000000000000000000"
+auth_token = "local-placeholder-not-a-secret"
+
+[auth.rate_limit]
+# Local values. Each SMS costs money on a real provider, so lower sms_sent (the
+# number of SMS for each hour) before you send real SMS. The Supabase CLI default is 30.
+email_sent = 100
+sms_sent = 150
+
+# Adds an explicit email_verified claim (from auth.users.email_confirmed_at) to
+# every access token. It runs inside Postgres, so a token mint makes no network
+# call. See migrations/0002_custom_access_token_hook.sql.
+[auth.hook.custom_access_token]
+enabled = true
+uri = "pg-functions://postgres/public/custom_access_token_hook"
+
+# MX uses only sign-in. Turn off the other local Supabase services, so that
+# `supabase start` downloads and runs less.
+[studio]
+enabled = false
+
+[local_smtp]
+enabled = false
+
+[storage]
+enabled = false
+
+[realtime]
+enabled = false
+
+[edge_runtime]
+enabled = false
+
+[analytics]
+enabled = false

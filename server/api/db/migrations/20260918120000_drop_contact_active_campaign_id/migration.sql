@@ -1,0 +1,31 @@
+-- Drop the last trace of ActiveCampaign.
+--
+-- The vendor was removed earlier, along with its six custom fields; this column
+-- outlived it. Nothing in the codebase reads or writes it.
+--
+-- ORDERING MATTERS, which is why this is a separate deploy from the schema
+-- change. Prisma names every column explicitly in its SELECTs, so a client
+-- generated from a schema that still declares `activeCampaignId` errors the
+-- moment this runs:
+--
+--     The column `contact.active_campaign_id` does not exist in the current
+--     database.
+--
+-- Fly's release_command runs migrations BEFORE any machine rolls, so shipping
+-- both together 500s every Contact read for the length of the roll. An earlier
+-- change removed the schema line on its own and deployed first; by the time this runs,
+-- no live code names the column.
+--
+-- DESTRUCTIVE AND IRREVERSIBLE. Whatever ActiveCampaign contact ids are stored
+-- on production rows go with it. They map majr contacts to a vendor that is
+-- gone, and to an instance that had been dead for months before it was removed,
+-- so there is nothing left to map to.
+
+-- No lock_timeout, deliberately. DROP COLUMN is catalog-only, but it needs
+-- ACCESS EXCLUSIVE, so it waits behind any open transaction on `contact` and
+-- new queries queue behind it. On this table that wait is one short request.
+-- A timeout would turn that brief wait into a FAILED row in _prisma_migrations,
+-- and `migrate deploy` refuses every later migration until someone runs
+-- `prisma migrate resolve` by hand (.github/workflows/fly.yml, concurrency
+-- note). Nothing in .fly/release.sh or .fly/migrate.sh retries it.
+ALTER TABLE "contact" DROP COLUMN "active_campaign_id";

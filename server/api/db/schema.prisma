@@ -1,0 +1,804 @@
+datasource db {
+  provider = "postgres"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider        = "prisma-client-js"
+  binaryTargets   = ["native", "darwin-arm64", "rhel-openssl-1.0.x"]
+  previewFeatures = ["interactiveTransactions", "extendedIndexes", "fullTextSearch"]
+}
+
+model RW_DataMigration {
+  version    String   @id
+  name       String
+  startedAt  DateTime
+  finishedAt DateTime
+
+  @@map("_redwood_data_migration")
+}
+
+enum UserType {
+  FAN
+  ARTIST
+  ADMIN
+
+  @@map("user_type")
+}
+
+model TopArtist {
+  id        Int       @id @default(autoincrement())
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime? @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  name        String
+  slug        String
+  image       String?
+  votes       Int     @default(0)
+  seededVotes Int     @default(0) @map("seeded_votes")
+
+  @@index([slug, votes(sort: Desc)])
+  @@map("top_artist")
+}
+
+model FanProfile {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime? @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  // TODO: remove these fields once migrated to contact table
+  birthday DateTime? @db.Date
+  email    String?
+  phone    String?
+  location String?
+  // END TODO
+
+  contact   Contact? @relation(fields: [contactId], references: [id])
+  contactId String?  @unique @map("contact_id") @db.Uuid
+
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId           String         @unique @map("user_id") @db.Uuid
+  artistsFollowing ArtistFollow[]
+  songsFollowing   SongFollow[]
+
+  @@map("fan_profile")
+}
+
+model DeviceToken {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime? @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  userId String @map("user_id") @db.Uuid
+  token  String
+
+  @@unique([userId, token], name: "device_token_identifier")
+  @@map("device_token")
+}
+
+enum ClientVersionRuleKind {
+  BLOCKED_VERSION
+  BLOCKED_RANGE
+  MINIMUM
+
+  @@map("client_version_rule_kind")
+}
+
+// Default-allow client version policy: a client version is allowed
+// unless an active rule (deletedAt null) says otherwise. BLOCKED_VERSION and
+// MINIMUM use `version`; BLOCKED_RANGE spans `minVersion`..`maxVersion`
+// inclusive. Platforms are stored lowercase ("ios", "web").
+model ClientVersionRule {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime? @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  platform   String
+  kind       ClientVersionRuleKind
+  version    String?
+  minVersion String? @map("min_version")
+  maxVersion String? @map("max_version")
+  reason     String?
+
+  @@index(platform)
+  @@map("client_version_rule")
+}
+
+model AccountDeletionRequest {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  userId String @map("user_id") @db.Uuid
+
+  @@map("account_deletion_request")
+}
+
+model Image {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  path        String
+  aspectRatio Float  @default(1.0) @map("aspect_ratio")
+
+  songs   Song[]
+  videos  Video[]
+  tracks  Track[]
+  artists Artist[]
+
+  upload   Upload? @relation(fields: [uploadId], references: [id])
+  uploadId String? @unique @map("upload_id") @db.Uuid
+
+  post   Post?   @relation(name: "image_post", fields: [postId], references: [id])
+  postId String? @map("post_id") @db.Uuid
+
+  @@index(postId)
+  @@map("image")
+}
+
+model Video {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  path          String
+  aspectRatio   Float  @default(1.0) @map("aspect_ratio")
+  duration      Int    @map("duration")
+  poster        Image  @relation(fields: [posterImageId], references: [id], onDelete: Cascade)
+  posterImageId String @map("poster_image_id") @db.Uuid
+
+  upload   Upload? @relation(fields: [uploadId], references: [id])
+  uploadId String? @unique @map("upload_id") @db.Uuid
+
+  post   Post?   @relation(name: "video_post", fields: [postId], references: [id])
+  postId String? @map("post_id") @db.Uuid
+
+  songs   Song[]
+  artists Artist[]
+
+  @@index(postId)
+  @@map("video")
+}
+
+enum PostStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+
+  @@map("post_status")
+}
+
+model Post {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  takenAt   DateTime? @map("taken_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String? @map("user_id") @db.Uuid
+
+  title   String @default("")
+  caption String @default("")
+
+  images Image[] @relation(name: "image_post")
+  videos Video[] @relation(name: "video_post")
+
+  song   Song?   @relation(fields: [songId], references: [id], onDelete: Cascade)
+  songId String? @map("song_id") @db.Uuid
+
+  artist   Artist? @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  artistId String? @map("artist_id") @db.Uuid
+
+  status PostStatus @default(PENDING)
+
+  entitlements Entitlement[]
+  transactions Transaction[]
+  uploads      Upload[]
+
+  price Decimal?  @db.Decimal(10, 2)
+  tier  OfferTier @default(FREE)
+
+  origin UserRole           @default(ARTIST)
+  feed   ProjectFeedEvent[]
+
+  // A fixed random position in [0, 1), set once per row. discoverPosts reads
+  // posts in this order starting at a client seed, so one seed is one stable
+  // shuffle and every page is a range read on the index below, at any table
+  // size. ORDER BY random() would sort the whole table on every page.
+  shuffleKey Float @default(dbgenerated("random()")) @map("shuffle_key")
+
+  @@index(songId)
+  // discoverPosts keyset: (shuffleKey, id) > cursor, ORDER BY shuffleKey, id.
+  @@index([shuffleKey, id])
+  // Standalone-post rollups: revenueReport includes artist.posts (songId null),
+  // which queries post by artist_id.
+  @@index(artistId)
+  @@map("post")
+}
+
+model Audio {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  path     String
+  duration Int
+  metadata Json?
+
+  upload   Upload? @relation(fields: [uploadId], references: [id])
+  uploadId String? @unique @map("upload_id") @db.Uuid
+
+  track   Track?  @relation(name: "audio_track", fields: [trackId], references: [id])
+  trackId String? @unique @map("track_id") @db.Uuid
+
+  commentary CommentaryAudio[]
+
+  @@index(trackId)
+  @@map("audio")
+}
+
+enum TrackType {
+  MASTER
+  DEMO
+  VOICE_MEMO
+  COMMENTARY
+
+  @@map("track_type")
+}
+
+enum TrackStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+
+  @@map("track_status")
+}
+
+model Track {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String? @map("user_id") @db.Uuid
+
+  title     String
+  filename  String?
+  caption   String    @default("")
+  type      TrackType
+  sortOrder Int?      @map("sort_order")
+
+  audio Audio? @relation(name: "audio_track")
+
+  status TrackStatus @default(PENDING)
+
+  coverImage   Image?  @relation(fields: [coverImageId], references: [id])
+  coverImageId String? @map("cover_image_id") @db.Uuid
+
+  song   Song   @relation(fields: [songId], references: [id], onDelete: Cascade)
+  songId String @map("song_id") @db.Uuid
+
+  entitlements Entitlement[]
+  transactions Transaction[]
+
+  price   Decimal?           @db.Decimal(10, 2)
+  tier    OfferTier          @default(FREE)
+  uploads Upload[]
+  feed    ProjectFeedEvent[]
+
+  @@index(songId)
+  @@map("track")
+}
+
+model CommentaryAudio {
+  audio        Audio      @relation(fields: [audioId], references: [id], onDelete: Cascade)
+  commentary   Commentary @relation(fields: [commentaryId], references: [id], onDelete: Cascade)
+  audioId      String     @map("audio_id") @db.Uuid
+  commentaryId String     @map("commentary_id") @db.Uuid
+
+  @@id([audioId, commentaryId])
+  @@map("commentary_audio")
+}
+
+model Commentary {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  start  Int
+  length Int
+  text   String
+
+  audio CommentaryAudio[]
+
+  section   LyricSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  sectionId String       @map("section_id") @db.Uuid
+
+  // The commentaryBySection DataLoader fetches by section_id for every lyric
+  // section on a song view.
+  @@index(sectionId)
+  @@map("commentary")
+}
+
+enum LyricSectionType {
+  VERSE
+  CHORUS
+
+  @@map("lyric_section_type")
+}
+
+model LyricSection {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  type      LyricSectionType
+  text      String
+  sortOrder Int              @map("sort_order")
+
+  song   Song   @relation(fields: [songId], references: [id], onDelete: Cascade)
+  songId String @map("song_id") @db.Uuid
+
+  commentary Commentary[]
+
+  @@index(songId)
+  @@map("lyric_section")
+}
+
+enum OfferTier {
+  FREE
+  PROMOTIONAL
+  PAID
+
+  @@map("offer_tier")
+}
+
+enum SongStatus {
+  DRAFT
+  RELEASED
+}
+
+model Song {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  deletedAt  DateTime? @map("deleted_at")
+  releasedAt DateTime? @map("released_at")
+
+  title String
+  slug  String @unique
+
+  coverImage   Image?  @relation(fields: [coverImageId], references: [id])
+  coverImageId String? @map("cover_image_id") @db.Uuid
+
+  coverVideo   Video?  @relation(fields: [coverVideoId], references: [id])
+  coverVideoId String? @map("cover_video_id") @db.Uuid
+
+  artist   Artist @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  artistId String @map("artist_id") @db.Uuid
+
+  posts          Post[]
+  tracks         Track[]
+  lyrics         LyricSection[]
+  entitlements   Entitlement[]
+  transactions   Transaction[]
+  lyricsDocument Json?          @map("lyrics_document")
+
+  status     SongStatus @default(RELEASED)
+  isPromoted Boolean    @default(false) @map("is_promoted")
+
+  price   Decimal?           @db.Decimal(10, 2)
+  tier    OfferTier          @default(FREE)
+  follows SongFollow[]
+  feed    ProjectFeedEvent[]
+  uploads Upload[]
+
+  @@index([artistId, slug])
+  // Song lists filter status='RELEASED' and sort updatedAt desc (songs/songsV2,
+  // latestArtistId); the leading column alone serves plain status filters.
+  @@index([status, updatedAt])
+  // orderBy updatedAt desc without a status filter (admin lists).
+  @@index(updatedAt)
+  // search's getCollection filters releasedAt IS NOT NULL.
+  @@index(releasedAt)
+  @@map("song")
+}
+
+model Artist {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  name             String
+  slug             String  @unique
+  storeUrl         String? @map("store_url")
+  commerceEnabled  Boolean @default(false) @map("commerce_enabled")
+  stripeCustomerId String? @map("stripe_customer_id")
+  stripeAccountId  String? @map("stripe_account_id")
+
+  coverImage   Image?  @relation(fields: [coverImageId], references: [id])
+  coverImageId String? @map("cover_image_id") @db.Uuid
+
+  coverVideo   Video?  @relation(fields: [coverVideoId], references: [id])
+  coverVideoId String? @map("cover_video_id") @db.Uuid
+
+  contact   Contact? @relation(fields: [contactId], references: [id])
+  contactId String?  @unique @map("contact_id") @db.Uuid
+
+  songs     Song[]
+  followers ArtistFollow[]
+  members   ArtistMember[]
+  posts     Post[]
+  feed      ProjectFeedEvent[]
+
+  @@index(slug)
+  @@index(stripeCustomerId)
+  @@index(stripeAccountId)
+  // Every artist list orders by updatedAt desc.
+  @@index(updatedAt)
+  @@map("artist")
+}
+
+enum UserRole {
+  ADMIN
+  ARTIST
+  FAN
+
+  @@map("user_role")
+}
+
+// RETAINED for one release. Nothing reads this table any more —
+// supportedClients is a tombstone resolver that returns [] without querying.
+// The table and this model are dropped in a SEPARATE, LATER deploy, because
+// Fly runs `prisma migrate deploy` in the release_command BEFORE the new image
+// takes traffic: dropping it in the same deploy would leave the OLD image's
+// resolver querying a table that no longer exists for the length of the
+// rollout, and indefinitely if the rollout then fails.
+model SupportedClient {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime? @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  endpoint String
+  version  String
+
+  @@unique([endpoint, version], name: "version_identifier")
+  @@index(endpoint)
+  @@map("supported_client")
+}
+
+model User {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  phone String?
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime? @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  lastSeenAt DateTime? @map("last_seen_at")
+
+  roles        UserRole?
+  fanProfile   FanProfile?
+  entitlements Entitlement[]
+  transactions Transaction[]
+  memberOf     ArtistMember[]
+  uploads      Upload[]
+  feed         ProjectFeedEvent[]
+  posts        Post[]
+  tracks       Track[]
+
+  // Phone lookups on identity provisioning (identityUser.ts) and artist signup
+  // (getArtistByMemberPhone). Not unique: soft-deleted rows may share a phone.
+  @@index(phone)
+  @@map("user_")
+}
+
+model ArtistFollow {
+  artist       Artist     @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  artistId     String     @map("artist_id") @db.Uuid
+  fanProfile   FanProfile @relation(fields: [fanProfileId], references: [id], onDelete: Cascade)
+  fanProfileId String     @map("fan_profile_id") @db.Uuid
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime? @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  @@id([artistId, fanProfileId])
+  @@map("artist_follow")
+}
+
+model SongFollow {
+  song         Song       @relation(fields: [songId], references: [id], onDelete: Cascade)
+  songId       String     @map("song_id") @db.Uuid
+  fanProfile   FanProfile @relation(fields: [fanProfileId], references: [id], onDelete: Cascade)
+  fanProfileId String     @map("fan_profile_id") @db.Uuid
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime? @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  @@id([songId, fanProfileId])
+  @@map("song_follow")
+}
+
+model Entitlement {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime? @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String @map("user_id") @db.Uuid
+
+  // Restrict, not Cascade: a purchase outlives the content it bought. See
+  // migration 20260904130000_protect_money_rows_from_deletes. Deletion of sold
+  // content is a soft delete in the services.
+  song   Song?   @relation(fields: [songId], references: [id], onDelete: Restrict)
+  songId String? @map("song_id") @db.Uuid
+
+  track   Track?  @relation(fields: [trackId], references: [id], onDelete: Restrict)
+  trackId String? @map("track_id") @db.Uuid
+
+  post   Post?   @relation(fields: [postId], references: [id], onDelete: Restrict)
+  postId String? @map("post_id") @db.Uuid
+
+  transaction   Transaction? @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  transactionId String?      @map("transaction_id") @db.Uuid
+
+  // Uniqueness of LIVE entitlements — one per (user, song|track|post) — is
+  // enforced by three partial unique indexes created in SQL
+  // (20260904120000_entitlement_live_unique). Prisma cannot express
+  // `WHERE deleted_at IS NULL`, so they are invisible here. Do NOT add
+  // `@@unique([userId, songId])` and friends: that builds a TOTAL unique index,
+  // which would permanently block a refunded buyer from re-purchasing. If a
+  // future `prisma migrate dev` proposes dropping entitlement_user_*_live_key,
+  // delete that statement from the generated migration.
+  @@index([songId])
+  @@index([transactionId])
+  @@index([userId, songId])
+  @@map("entitlement")
+}
+
+enum TransactionStatus {
+  PENDING
+  SUCCESS
+  CANCELED
+  FAILED
+  REFUNDED
+
+  @@map("transaction_status")
+}
+
+enum PaymentRail {
+  STOREKIT
+  STRIPE
+
+  @@map("payment_rail")
+}
+
+model Transaction {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime? @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String @map("user_id") @db.Uuid
+
+  // Restrict, not Cascade: the sale is the record of money changing hands and
+  // must survive the content. See migration
+  // 20260904130000_protect_money_rows_from_deletes.
+  song   Song?   @relation(fields: [songId], references: [id], onDelete: Restrict)
+  songId String? @map("song_id") @db.Uuid
+
+  post   Post?   @relation(fields: [postId], references: [id], onDelete: Restrict)
+  postId String? @map("post_id") @db.Uuid
+
+  track   Track?  @relation(fields: [trackId], references: [id], onDelete: Restrict)
+  trackId String? @map("track_id") @db.Uuid
+
+  appStoreTransaction Json? @map("app_store_transaction")
+
+  // Which rail settled this purchase: STOREKIT (songs, Apple IAP) or STRIPE
+  // (tracks/posts, Apple Pay). Persisted as a fact so reporting applies the
+  // correct processing fees without inferring from content type. Null for
+  // legacy rows, which reporting treats as the historical StoreKit path.
+  paymentRail PaymentRail? @map("payment_rail")
+  // Actual Stripe processing fee (in cents) captured at completion for the
+  // STRIPE rail, so historical earnings use the real fee, not an assumed rate.
+  stripeFeeCents Int? @map("stripe_fee_cents")
+
+  amount       Decimal           @db.Decimal(10, 2)
+  status       TransactionStatus @default(PENDING)
+  entitlements Entitlement[]
+
+  @@index([userId])
+  // revenueReport joins transactions through song/track/post includes and
+  // `transactions: { some: {} }` filters — all keyed on these FKs.
+  @@index([songId])
+  @@index([postId])
+  @@index([trackId])
+  @@map("transaction")
+}
+
+model ArtistMember {
+  id        Int       @id @default(autoincrement())
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime? @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+  artistId  String    @map("artist_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+
+  artist Artist @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([artistId, userId], name: "artist_member_identifier")
+  @@map("artist_member")
+}
+
+enum UploadStatus {
+  PENDING
+  UPLOADED
+  PROCESSING
+  PROCESSED
+  FAILED
+
+  @@map("upload_status")
+}
+
+model Upload {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime? @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String? @map("user_id") @db.Uuid
+
+  status UploadStatus @default(PENDING)
+
+  // Set the moment filedrop hands the upload to the media-encoding service (a successful OR
+  // ambiguous enqueue), BEFORE the PROCESSING bookkeeping. It is the durable proof that a service
+  // job may exist, so a later duplicate filedrop that fails its own enqueue deterministically can
+  // tell a never-enqueued PENDING upload (safe to fail) from a possibly-accepted one that was left
+  // PENDING because its PROCESSING write threw (must not be failed — a callback may still land).
+  enqueuedAt DateTime? @map("enqueued_at")
+
+  filename      String
+  fileExtension String @map("file_extension")
+  contentType   String @map("content_type")
+  sourcePath    String @default("") @map("source_path")
+
+  client String?
+
+  song   Song?   @relation(fields: [songId], references: [id], onDelete: Cascade)
+  songId String? @map("song_id") @db.Uuid
+
+  post   Post?   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postId String? @map("post_id") @db.Uuid
+
+  track   Track?  @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  trackId String? @map("track_id") @db.Uuid
+
+  error String?
+
+  image Image?
+  video Video?
+  audio Audio?
+
+  @@index(trackId)
+  @@index(postId)
+  @@map("upload")
+}
+
+enum ProjectFeedEventType {
+  CREATE
+  UPDATE
+
+  @@map("project_feed_event_type")
+}
+
+model ProjectFeedEvent {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String @map("user_id") @db.Uuid
+
+  artist   Artist @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  artistId String @map("artist_id") @db.Uuid
+
+  song   Song   @relation(fields: [songId], references: [id], onDelete: Cascade)
+  songId String @map("song_id") @db.Uuid
+
+  post   Post?   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postId String? @map("post_id") @db.Uuid
+
+  track   Track?  @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  trackId String? @map("track_id") @db.Uuid
+
+  eventType ProjectFeedEventType @map("event_type")
+
+  @@index([artistId, updatedAt])
+  @@index([songId, updatedAt])
+  @@map("project_feed_event")
+}
+
+enum ContactType {
+  ARTIST
+  FAN
+
+  @@map("contact_type")
+}
+
+model Contact {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  firstName String?     @map("first_name")
+  lastName  String?     @map("last_name")
+  company   String?
+  title     String?
+  email     String?
+  phone     String? @unique
+  country   String?
+  street    String?
+  street2   String?
+  city      String?
+  state     String?
+  zip       String?
+  birthday  DateTime?   @db.Date
+  type      ContactType
+
+  artist Artist?
+  fan    FanProfile?
+
+  @@map("contact")
+}
+
+model Product {
+  id String @id // the product id is the stripe product id
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  name                 String
+  marketingFeatures    String[] @map("marketing_features")
+  defaultPrice         Int      @map("default_price")
+  defaultPriceId       String   @map("default_price_id")
+  featureId            String   @map("feature_id")
+  entitlementId        String   @map("entitlement_id")
+  entitlementLookupKey String   @map("entitlement_lookup_key")
+  recurringInterval    String?  @map("recurring_interval")
+
+  @@map("product")
+}

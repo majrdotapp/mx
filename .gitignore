@@ -1,0 +1,13 @@
+# Local Supabase files. signing_keys.json is a private key that yarn setup makes.
+identity/supabase/signing_keys.json
+identity/supabase/.temp/
+identity/supabase/.branches/
+
+# Dependencies
+node_modules/
+
+# Claude Code: personal settings stay on your computer. Skills in .claude/skills are shared.
+.claude/settings.local.json
+
+# Browser screenshots and logs that AI assistants make
+.playwright-mcp/

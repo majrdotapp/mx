@@ -1,0 +1,26 @@
+-- Pin an empty search_path on custom_access_token_hook (Supabase security
+-- advisor `function_search_path_mutable`, WARN). A function with a role-mutable
+-- search_path resolves unqualified names against whatever search_path the
+-- calling role has, which is an avoidable hardening gap — and this hook is
+-- load-bearing: it mints the `email_verified` / `phone_verified` access-token
+-- claims that products gate capabilities on.
+--
+-- Behavior-preserving. The live body references only:
+--   * auth.users            — schema-qualified
+--   * jsonb_set, to_jsonb   — pg_catalog, which Postgres always searches first
+--                             even when search_path is '' (it is only removed
+--                             from the path when named explicitly elsewhere)
+--   * ::uuid / timestamptz casts — pg_catalog
+-- With no unqualified reference to any object outside pg_catalog, an empty
+-- search_path changes name resolution for nothing the function actually uses.
+--
+-- ALTER, deliberately NOT `create or replace`: the deployed body already
+-- carries the phone_verified claim added in 0004, and re-declaring the body
+-- here would risk reverting it. This statement changes ONLY the search_path
+-- setting (pg_proc.proconfig), leaving the body and grants exactly as-is.
+--
+-- Verified against the live function definition before authoring (proconfig was
+-- null; body references only the qualified/builtin names above). After you
+-- apply it, confirm that token minting still succeeds and that the advisor no
+-- longer flags this function.
+alter function public.custom_access_token_hook(jsonb) set search_path = '';

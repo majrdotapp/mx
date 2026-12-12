@@ -1,0 +1,13 @@
+// Local: the API, sign-in, and media all run on this Mac (see the root README).
+// The Simulator shares the Mac's network, so `localhost` works. A real device
+// needs the Mac's network address: set it in Secrets.xcconfig.
+#include "Shared.xcconfig"
+
+ENVIRONMENT = local
+API_BASE_URL = http:/$()/localhost:3001
+IDENTITY_URL = http:/$()/localhost:54321
+// The fixed publishable key of every local Supabase CLI project. Not a secret.
+IDENTITY_PUBLISHABLE_KEY = sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH // gitleaks:allow
+MEDIA_BASE_URL = http:/$()/localhost:9000/public
+
+#include? "Secrets.xcconfig"
